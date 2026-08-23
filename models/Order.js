@@ -9,8 +9,12 @@ const OrderItemSchema = new mongoose.Schema({
 }, { _id: false });
 
 const OrderSchema = new mongoose.Schema({
+  referenceCode: { type: String, required: true, unique: true },
   customerEmail: { type: String, trim: true, lowercase: true },
   items: { type: [OrderItemSchema], required: true },
+  subtotalAmount: { type: Number, required: true, min: 0 },
+  shippingFee: { type: Number, default: 0, min: 0 },
+  deliveryLocation: { type: String, trim: true },
   totalAmount: { type: Number, required: true, min: 0 },
   phoneNumber: { type: String, required: true, trim: true },
   mpesaReceiptNumber: { type: String },
