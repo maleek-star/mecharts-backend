@@ -1,6 +1,7 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const Booking = require('../models/Booking');
+const Catalog = require('../models/Catalog');
 const { apiLimiter } = require('../middleware/rateLimiters');
 
 const router = express.Router();
@@ -32,11 +33,14 @@ router.post(
     }
 
     try {
+      const catalogItem = await Catalog.findById(req.body.serviceId).catch(() => null);
+      const serviceCostPrice = catalogItem ? catalogItem.costPrice : 0;
+
       const booking = new Booking({
         serviceId: String(req.body.serviceId),
         serviceTitle: req.body.serviceTitle,
         servicePrice: req.body.servicePrice,
-        serviceCostPrice: req.body.serviceCostPrice || 0,
+        serviceCostPrice,
         carBrand: req.body.carBrand,
         carType: req.body.carType,
         date: req.body.date,

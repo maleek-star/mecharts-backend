@@ -2,6 +2,9 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
+const Catalog = require('../models/Catalog');
+const TransportFee = require('../models/TransportFee');
+const SiteText = require('../models/SiteText');
 const { apiLimiter } = require('../middleware/rateLimiters');
 
 const router = express.Router();
@@ -19,9 +22,7 @@ router.post(
     body('email').optional({ checkFalsy: true }).isEmail().normalizeEmail(),
     body('items').isArray({ min: 1 }),
     body('items.*.productId').exists(),
-    body('items.*.title').isString().trim().notEmpty(),
     body('items.*.quantity').isInt({ min: 1 }),
-    body('items.*.price').isFloat({ min: 0 }),
     body('shippingFee').optional().isFloat({ min: 0 }),
     body('deliveryLocation').optional({ checkFalsy: true }).isString().trim(),
     body('phoneNumber').matches(/^(07\d{8}|01\d{8}|\+2547\d{8}|\+2541\d{8})$/)
@@ -33,18 +34,44 @@ router.post(
     }
 
     const { email, items, phoneNumber, deliveryLocation } = req.body;
-    const shippingFee = Number(req.body.shippingFee) || 0;
 
     try {
-      const normalizedItems = items.map((item) => ({
-        productId: String(item.productId),
-        title: item.title,
-        quantity: item.quantity,
-        price: item.price,
-        costPrice: item.costPrice || 0
-      }));
+      const validIds = items
+        .map((item) => item.productId)
+        .filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+      const catalogItems = await Catalog.find({ _id: { $in: validIds } });
+      const catalogById = new Map(catalogItems.map((c) => [c._id.toString(), c]));
+
+      const normalizedItems = [];
+      for (const item of items) {
+        const catalogItem = catalogById.get(String(item.productId));
+        if (!catalogItem) {
+          return res.status(400).json({ success: false, error: `Item ${item.productId} is no longer available` });
+        }
+        normalizedItems.push({
+          productId: String(item.productId),
+          title: catalogItem.title,
+          quantity: item.quantity,
+          price: catalogItem.price,
+          costPrice: catalogItem.costPrice || 0
+        });
+      }
 
       const subtotalAmount = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+      const [transportFees, siteText] = await Promise.all([
+        TransportFee.find(),
+        SiteText.getSingleton()
+      ]);
+      const maxKnownFee = Math.max(
+        0,
+        siteText.defaultShippingFee || 0,
+        ...transportFees.map((f) => f.fee)
+      );
+      const requestedFee = Number(req.body.shippingFee) || 0;
+      const shippingFee = maxKnownFee > 0 ? Math.min(requestedFee, maxKnownFee) : requestedFee;
+
       const totalAmount = subtotalAmount + shippingFee;
 
       const order = new Order({

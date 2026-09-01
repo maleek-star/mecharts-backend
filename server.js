@@ -8,6 +8,7 @@ const orderRoutes = require('./routes/order');
 const bookingRoutes = require('./routes/bookings');
 const mpesaRoutes = require('./routes/mpesa');
 const adminRoutes = require('./routes/admin');
+const siteContentRoutes = require('./routes/siteContent');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,6 +41,7 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/mpesa', mpesaRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/site-content', siteContentRoutes);
 
 app.get('/', (req, res) => {
   res.send('Server Running');
